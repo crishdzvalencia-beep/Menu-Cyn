@@ -320,6 +320,7 @@ type MealType = 'breakfast' | 'brunch' | 'lunch' | 'snack' | 'dinner';
 export default function App() {
   const [activeTab, setActiveTab] = useState<'today' | 'week' | 'shopping'>('today');
   const [menu, setMenu] = useState<WeeklyMenu>(DEFAULT_MENU);
+  const [lastGenerated, setLastGenerated] = useState<string | null>(null);
   const [editingDay, setEditingDay] = useState<{ day: string; mealType: MealType } | null>(null);
   const [selectedMeal, setSelectedMeal] = useState<{ day: string; mealType: MealType } | null>(null);
   const [editValue, setEditValue] = useState<{ 
@@ -343,13 +344,19 @@ export default function App() {
 
   // Persistence
   useEffect(() => {
-    const saved = localStorage.getItem('meal-menu-v1');
-    if (saved) {
+    const savedMenu = localStorage.getItem('meal-menu-v2');
+    const savedDate = localStorage.getItem('meal-last-gen');
+    
+    if (savedMenu) {
       try {
-        setMenu(JSON.parse(saved));
+        setMenu(JSON.parse(savedMenu));
       } catch (e) {
         console.error('Error loading menu', e);
       }
+    }
+    
+    if (savedDate) {
+      setLastGenerated(savedDate);
     }
 
     // Check for sharing data in URL
@@ -368,8 +375,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('meal-menu-v1', JSON.stringify(menu));
-  }, [menu]);
+    localStorage.setItem('meal-menu-v2', JSON.stringify(menu));
+    if (lastGenerated) {
+      localStorage.setItem('meal-last-gen', lastGenerated);
+    }
+  }, [menu, lastGenerated]);
 
   const currentDayName = useMemo(() => {
     const d = new Date();
@@ -491,6 +501,25 @@ export default function App() {
     return (done / dayMeals.length) * 100;
   }, [menu, currentDayName]);
 
+  const isSunday = currentDayName === 'Domingo';
+
+  const startNewWeekPlan = () => {
+    const today = new Date();
+    const dateString = today.toISOString().split('T')[0];
+    
+    // Reset isDone marks for a new week
+    const newMenu = { ...menu };
+    DAYS.forEach(day => {
+      (['breakfast', 'brunch', 'lunch', 'snack', 'dinner'] as MealType[]).forEach(m => {
+        newMenu[day][m].isDone = false;
+      });
+    });
+    
+    setMenu(newMenu);
+    setLastGenerated(dateString);
+    setActiveTab('week');
+  };
+
   return (
     <div className="max-w-md mx-auto min-h-screen pb-24 px-4 bg-natural-bg relative overflow-x-hidden text-natural-text">
       {/* Header */}
@@ -530,6 +559,30 @@ export default function App() {
                 </span>
                 <span className="text-natural-accent font-serif italic text-sm">Vitalidad & Sabor</span>
               </div>
+
+              {isSunday && (
+                <motion.div 
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="bg-natural-moss text-white rounded-[32px] p-6 shadow-xl relative overflow-hidden"
+                >
+                  <div className="absolute top-0 right-0 p-4 opacity-10">
+                    <Calendar size={100} />
+                  </div>
+                  <div className="relative z-10">
+                    <h3 className="text-2xl serif italic mb-2">Modo Planificación</h3>
+                    <p className="text-xs text-white/80 mb-6 leading-relaxed">
+                      Es domingo. El momento perfecto para organizar tu próxima semana, revisar ingredientes y dejar todo listo.
+                    </p>
+                    <button 
+                      onClick={startNewWeekPlan}
+                      className="w-full bg-white text-natural-moss py-3 rounded-2xl font-black text-[11px] uppercase tracking-widest shadow-lg hover:bg-natural-cream transition-colors"
+                    >
+                      Empezar Nueva Semana
+                    </button>
+                  </div>
+                </motion.div>
+              )}
 
                 <div className="flex flex-col gap-2">
                   <div className="flex justify-between items-center px-1">
